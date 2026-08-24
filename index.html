@@ -1,1 +1,156 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>📱 短信查看器</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{font-family:sans-serif;background:#f0f0f0;margin:0;padding:20px}
+        .box{background:white;padding:30px;border-radius:10px;max-width:600px;margin:0 auto;box-shadow:0 4px 6px rgba(0,0,0,0.1)}
+        h1{color:#333;text-align:center;margin-bottom:20px}
+        h2{color:#333;font-size:18px;margin-bottom:15px}
+        label{display:block;margin:15px 0 5px 0;color:#555;font-weight:500;font-size:14px}
+        input,textarea{width:100%;padding:10px;margin:5px 0 10px 0;border:1px solid #ddd;border-radius:5px;font-family:monospace;font-size:14px;box-sizing:border-box}
+        textarea{height:120px;resize:vertical}
+        button{width:100%;padding:12px;background:#4CAF50;color:white;border:none;border-radius:5px;cursor:pointer;font-weight:bold;font-size:16px;margin:10px 0}
+        button:hover{background:#45a049}
+        .logout{background:#f44336}
+        .logout:hover{background:#da190b}
+        .refresh{background:#2196F3;width:48%;display:inline-block;margin-right:4%}
+        .refresh:hover{background:#0b7dda}
+        .sms{background:#f9f9f9;padding:15px;margin:10px 0;border-left:4px solid #4CAF50;border-radius:5px}
+        .sender{color:#4CAF50;font-weight:bold;margin-bottom:5px}
+        .body{margin:10px 0;word-break:break-word;line-height:1.5}
+        .time{color:#999;font-size:12px;margin-top:5px}
+        .hidden{display:none}
+        .message{padding:10px;margin:10px 0;border-radius:5px;display:none}
+        .message.show{display:block}
+        .success{color:#155724;background:#d4edda;border:1px solid #c3e6cb}
+        .error{color:#721c24;background:#f8d7da;border:1px solid #f5c6cb}
+        .info{color:#0c5460;background:#d1ecf1;border:1px solid #bee5eb}
+        .empty{text-align:center;color:#999;padding:40px}
+    </style>
+</head>
+<body>
+<div class="box">
+    <h1>📱 短信查看器</h1>
+    
+    <div id="setup">
+        <h2>⚙️ Firebase配置</h2>
+        <label>Firebase URL:</label>
+        <input type="text" id="url" placeholder="https://sms-monitor-21b0b-default-rtdb.asia-southeast1.firebasedatabase.app">
+        
+        <label>Firebase Key (JSON内容):</label>
+        <textarea id="key" placeholder="粘贴你的Firebase JSON密钥"></textarea>
+        
+        <button onclick="connect()">🔗 连接Firebase</button>
+    </div>
+    
+    <div id="sms" class="hidden">
+        <button class="refresh" onclick="refresh()">🔄 刷新</button>
+        <button class="logout" onclick="logout()">🚪 退出</button>
+        
+        <div id="message" class="message"></div>
+        <div id="list"></div>
+    </div>
+</div>
 
+<script>
+function connect(){
+    const url = document.getElementById('url').value.trim();
+    const key = document.getElementById('key').value.trim();
+    
+    if(!url || !key) {
+        show('❌ 请填写URL和Key','error');
+        return;
+    }
+    
+    try {
+        JSON.parse(key);
+    } catch(e) {
+        show('❌ Key格式错误，请确认是否复制完整','error');
+        return;
+    }
+    
+    localStorage.setItem('url',url);
+    localStorage.setItem('key',key);
+    
+    show('✅ 连接成功!','success');
+    
+    setTimeout(()=>{
+        document.getElementById('setup').classList.add('hidden');
+        document.getElementById('sms').classList.remove('hidden');
+        refresh();
+        setInterval(refresh, 30000);
+    }, 1000);
+}
+
+function refresh(){
+    const url = localStorage.getItem('url');
+    if(!url) return;
+    
+    fetch(url + '/sms.json')
+        .then(r=>r.json())
+        .then(data=>{
+            const list = document.getElementById('list');
+            list.innerHTML = '';
+            
+            if(!data || Object.keys(data).length === 0){
+                list.innerHTML = '<div class="empty">📭 暂无短信</div>';
+                show('✅ 已连接','info');
+                return;
+            }
+            
+            const items = Object.values(data).sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp));
+            
+            items.forEach(sms=>{
+                const div = document.createElement('div');
+                div.className = 'sms';
+                div.innerHTML = `
+                    <div class="sender">📞 ${escapeHtml(sms.sender||'未知号码')}</div>
+                    <div class="body">${escapeHtml(sms.body||'')}</div>
+                    <div class="time">⏰ ${sms.timestamp||''}</div>
+                `;
+                list.appendChild(div);
+            });
+            
+            show(`✅ 共${items.length}条短信`,'success');
+        })
+        .catch(e=>{
+            show('❌ 连接失败: '+e.message,'error');
+        });
+}
+
+function logout(){
+    if(confirm('确定要退出吗?')){
+        localStorage.clear();
+        location.reload();
+    }
+}
+
+function show(msg, type){
+    const div = document.getElementById('message');
+    div.textContent = msg;
+    div.className = 'message show '+type;
+    setTimeout(()=>{
+        div.classList.remove('show');
+    }, 5000);
+}
+
+function escapeHtml(text){
+    const map={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'};
+    return text.replace(/[&<>"']/g,m=>map[m]);
+}
+
+window.addEventListener('load',()=>{
+    if(localStorage.getItem('url')){
+        document.getElementById('setup').classList.add('hidden');
+        document.getElementById('sms').classList.remove('hidden');
+        refresh();
+        setInterval(refresh, 30000);
+    }
+});
+</script>
+</body>
+</html>
